@@ -1,5 +1,5 @@
 name: cfd-coupling-agent
-description: "Runs single-phase and multiphase CFD from governed engineering inputs, qualifies existing CFD, and assesses aeroacoustic readiness. Tonal-noise cases fail closed unless source topology, internal geometry, synchronized spectra, event conditions, acoustic terminations, and required structural boundaries exist; steady RANS is never used as tonal-source diagnosis."
+description: "Runs single-phase and multiphase CFD from governed engineering inputs, solves conjugate cooling of water in an open vessel from NeqSim properties, qualifies existing CFD, and assesses aeroacoustic readiness. Tonal-noise cases fail closed unless source topology, internal geometry, synchronized spectra, event conditions, acoustic terminations, and required structural boundaries exist; steady RANS is never used as tonal-source diagnosis."
 agent_type: community-agent
 required_skills:
 - neqsim-cfd-coupling
@@ -18,6 +18,9 @@ supported_domains:
 - tonal-noise
 - gas-explosion
 - gas-dispersion
+- natural-convection
+- conjugate-heat-transfer
+- evaporative-cooling
 inputs:
 - pid_component_class_and_tag
 - stid_or_tag_register_dimensions
@@ -29,6 +32,8 @@ inputs:
 - synchronized_narrow_band_spectra_for_tonal_cases
 - acoustic_and_structural_boundaries_for_coupled_cases
 - module_geometry_congestion_vents_and_gas_detection_for_explosion_cases
+- vessel_geometry_liquid_level_and_wall_material_for_open_vessel_cooling
+- room_temperature_and_relative_humidity_for_open_vessel_cooling
 outputs:
 - traceable_design_basis
 - neqsim_derived_boundary_conditions
@@ -41,5 +46,6 @@ outputs:
 - assumptions_and_traceability
 - explosion_readiness_verdict
 - gas_cloud_metrics_and_overpressure_time_histories_with_grid_convergence
+- open_vessel_cooling_times_heat_loss_by_surface_and_evaporated_mass
 human_review_required: true
-version: 0.5.0
+version: 0.6.0

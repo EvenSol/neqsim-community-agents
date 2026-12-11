@@ -36,6 +36,28 @@ steady RANS as tonal-source diagnosis.
 The agent also works backwards: when a CFD report already exists, it qualifies
 that report and extracts factors from it instead of running a new case.
 
+One buoyant problem has its own path: water cooling or warming in an open vessel.
+
+```
+vessel shape, liquid level, wall material, room temperature and humidity
+        |
+        v
+  NeqSim  ->  IAPWS-IF97 water, SRK air, saturation pressure, latent heat
+        |
+        v
+  air-side heat loss  ->  convection, radiation and evaporation per surface
+        |
+        +-->  well-mixed bound (no CFD)
+        v
+  OpenFOAM case  ->  conjugate natural convection, liquid + vessel wall
+        |
+        v
+  checks  ->  mesh, energy balance, bound, two mesh levels
+        |
+        v
+  cooling times, heat lost per surface, evaporated mass
+```
+
 ## Loaded skills
 
 - `neqsim-cfd-coupling`
@@ -48,6 +70,8 @@ that report and extracts factors from it instead of running a new case.
 - "Size the near-wall mesh for a y+ of 50 on this gas stream."
 - "What local enhancement factor should the corrosion screening use at this bend?"
 - "Is this tonal valve or piping-noise case ready for transient CFD and FSI?"
+- "How long does this glass of 40 °C water take to reach room temperature, and
+  where does the heat go?"
 
 ## Human review
 

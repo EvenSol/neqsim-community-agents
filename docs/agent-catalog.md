@@ -186,7 +186,7 @@ question they answer.
 
 | Agent | What it does |
 |-------|--------------|
-| `cfd-coupling-agent` | Runs single-phase and multiphase CFD from governed inputs, qualifies existing CFD, and assesses aeroacoustic readiness. Tonal-noise cases **fail closed** unless the required evidence exists; steady RANS is never used as tonal-source diagnosis. |
+| `cfd-coupling-agent` | Runs single-phase and multiphase CFD from governed inputs, solves conjugate cooling of water in an open vessel from NeqSim properties, qualifies existing CFD, and assesses aeroacoustic readiness. Tonal-noise cases **fail closed** unless the required evidence exists; steady RANS is never used as tonal-source diagnosis. |
 | `fem-coupling-agent` | Finite-element models of the solid — layered heat conduction, transient cooldown, porous-medium diffusion, thermal stress — converted into the effective U-value, hot-spot factor, no-touch time, and wall stress a one-dimensional model consumes. Can also qualify an existing FEM report instead of running a new model. |
 
 ### 2.14 Documents and evidence

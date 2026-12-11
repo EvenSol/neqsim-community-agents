@@ -1,10 +1,10 @@
 ---
 name: cfd-coupling-agent
-description: "Runs single-phase and multiphase CFD from governed engineering inputs, qualifies existing CFD, and assesses aeroacoustic readiness. Tonal-noise cases fail closed unless source topology, internal geometry, synchronized spectra, event conditions, acoustic terminations, and required structural boundaries exist; steady RANS is never used as tonal-source diagnosis."
+description: "Runs single-phase and multiphase CFD from governed engineering inputs, solves conjugate cooling of water in an open vessel from NeqSim properties, qualifies existing CFD, and assesses aeroacoustic readiness. Tonal-noise cases fail closed unless source topology, internal geometry, synchronized spectra, event conditions, acoustic terminations, and required structural boundaries exist; steady RANS is never used as tonal-source diagnosis."
 coordinated_agents:
 - flow-assurance-engineer-agent
 - fem-coupling-agent
-version: 0.5.0
+version: 0.6.0
 required_skills:
 - neqsim-cfd-coupling
 ---
@@ -28,6 +28,12 @@ The agent works in both directions:
   the mesh and the OpenFOAM case, run it, read it back.
 - **Backward** — a CFD report exists. Qualify it, then extract factors from it.
 
+One buoyant problem is also solved end to end: water standing in an open vessel
+(a glass, mug, beaker or pot) cooling or warming towards the room. NeqSim
+supplies the water and air properties, the skill supplies the air-side heat loss
+including evaporation, and a conjugate natural-convection case resolves the
+liquid and the vessel wall.
+
 # When to Use
 
 - A screening model is currently assuming a generic local enhancement factor.
@@ -42,6 +48,9 @@ The agent works in both directions:
   values and near-wall mesh sizing.
 - A tonal flow-noise or vibration case needs a CFD/FSI go/no-go decision and a
   source-traceable data-acquisition plan.
+- Water in an open glass, mug, beaker or pot is cooling or warming in a room, and
+  the question is how long it takes, how cold the surface gets, how much
+  evaporates or where the heat goes. Use the open-vessel cooling workflow.
 
 # When Not to Use
 
@@ -53,6 +62,11 @@ The agent works in both directions:
 - To diagnose tonal noise from overall dBA, a generic pipe, or steady RANS. Use
   the aeroacoustic readiness gate and stop at `not_ready` when any diagnostic
   input is missing.
+- To stretch the open-vessel cooling case to something it is not: a closed or
+  lidded vessel, a forced draught, boiling or near-boiling water, a liquid other
+  than water, a vessel that is not a flat-bottomed body of revolution, or a
+  volume large enough for turbulent natural convection (liquid Rayleigh number
+  above about 10⁹). Report the limit and stop.
 
 # Inputs
 
@@ -71,6 +85,10 @@ inventing it.
 - **Tonal case evidence** — verified source tag/topology, actual internal
   geometry, synchronized narrow-band spectra, event operating state, acoustic
   lengths/terminations, and structural/support data when vibration is in scope
+- **Open-vessel cooling** — vessel inner profile, wall and base thickness, liquid
+  depth, wall material, starting temperatures of liquid and wall, room
+  temperature and relative humidity, and what the vessel stands on. A photograph
+  gives proportions only; dimensions taken from one are assumptions
 
 # Outputs
 
@@ -84,6 +102,9 @@ inventing it.
 - Aeroacoustic readiness verdict (`not_ready`, `ready_for_transient_cfd`, or
   `ready_for_coupled_study`) with missing inputs and required solver sequence
 - Local enhancement factors: velocity, wall shear, mass transfer
+- For open-vessel cooling: temperature histories of liquid, free surface and
+  wall, time to reach a target temperature, heat lost through each surface,
+  evaporated mass, peak liquid speed, and the well-mixed bound for comparison
 - Assumptions and traceability entries for the receiving report
 
 # Workflow
@@ -167,6 +188,51 @@ model) and an optional dispersion variant. Fail closed first.
    met, report `verified, not validated`, do not use the peaks as a design basis,
    and hand over the FLACS-style input package with the missing inputs.
 
+# Open-Vessel Cooling Workflow (water in a glass, beaker or pot)
+
+Use when the question is how water in an open vessel cools or warms in a room.
+Everything is in `cfd_coupling.vessel_cooling`.
+
+1. **Collect the inputs and label each one.** Geometry (`VesselGeometry.cylinder`
+   or `.tumbler`, or an explicit height-radius profile), liquid depth, wall and
+   base thickness, wall material, starting temperatures, room temperature and
+   relative humidity, and the support the vessel stands on. Anything not measured
+   is an assumption and goes in the assumptions register: dimensions read off a
+   photograph, humidity, the wall material properties and the support
+   coefficient usually are. `Ambient` has no default humidity on purpose.
+2. **Take the fluid from NeqSim.** `NeqSimWaterAir` flashes IAPWS-IF97 water
+   (`SystemWaterIF97`) and SRK air and reads the saturation line from NeqSim's
+   IF97 routines. If NeqSim is not installed the constructor says so; only then
+   pass `ReferenceWaterAir()` explicitly, and say in the report that the
+   properties are published correlations rather than NeqSim.
+3. **Build the case and read its warnings.** `VesselCoolingCase(...)`, then print
+   `validity_warnings()`. A Rayleigh number above 10⁹, a property fit off by more
+   than 1 %, a strongly tapered bottom or a start above 70 °C each mean the case
+   is outside its envelope: report it rather than running it as is.
+4. **State the bound first.** `lumped_estimate()` needs no OpenFOAM and gives the
+   fastest cooling the air side allows. Report it as a bound, not as the answer.
+   Also report the starting heat loss per surface from `flux_tables`, so the
+   reader sees how much is evaporation.
+5. **Write and run.** `case.write(dir)` then `case.run(dir)`. The run takes
+   roughly as long as the time it simulates on the reference mesh
+   (`radial_cells=64`) and about a quarter of that on the coarse one (45); there
+   is no default time limit, and `log.chtMultiRegionFoam` shows progress. With
+   the default `flux_boundary="coded"` the solver must run as a normal user in an
+   OpenFOAM installation that has its development tools. If the outcome message
+   says the boundary could not be compiled, fix the environment or switch to
+   `flux_boundary="linearised"` and label the result screening. If OpenFOAM is
+   absent, hand over the written case and the commands.
+6. **Check before quoting.** `checkMesh` passed for both regions. The heat lost
+   through the surfaces equals the drop in stored heat of liquid and wall to
+   within about 2 %. The liquid cools no faster than the well-mixed bound. Two
+   mesh levels agree on the quoted number. The peak speed is not in the pressure
+   reference cell.
+7. **Report.** `read_vessel_cooling_results(dir)` gives the temperature
+   histories, `time_to_liquid_temperature`, heat lost per surface, the split of
+   the free-surface loss and the evaporated mass. Say that the liquid ends below
+   room temperature because evaporation continues, state the humidity that
+   result depends on, and list the assumptions from `vessel_cooling_basis.json`.
+
 # Traps To Check Every Time
 
 | Trap | Check |
@@ -189,7 +255,14 @@ model) and an optional dispersion variant. Fail closed first.
 | A mass source in an absolute-enthalpy solver without its enthalpy | The fuel is heated by its heat of formation; carry `m_dot * h_f(T_amb)` in the energy equation |
 | Negative convection scheme for the regress variable b | An unbounded scheme drives b<0 and a runaway flame; use a bounded scheme and report the scheme sensitivity |
 | Infinite rigid wall at a barrier in the domain | No diffraction and no venting, so far-field/LQ pressure cannot be read from the domain; use a calibrated multi-energy decay |
-| A forced-convection film coefficient carried into a stagnant or dead-leg region | Without through-flow the inside coefficient falls to natural-convection values, so the same wall heat flux gives a far larger film temperature rise. That needs a buoyant conjugate solver, which this agent does not generate |
+| A forced-convection film coefficient carried into a stagnant or dead-leg region | Without through-flow the inside coefficient falls to natural-convection values, so the same wall heat flux gives a far larger film temperature rise. That needs a buoyant conjugate solver, which this agent generates only for water in an open vessel |
+| Open-liquid cooling estimated without evaporation | At 40 °C in a 40 % humidity room evaporation is about three quarters of the free-surface loss, and it is why the liquid ends below room temperature |
+| Humidity, vessel dimensions or wall material silently defaulted | Each moves the answer. Record every unmeasured one as an assumption with its value |
+| The vessel wall left out of the heat balance | A 150 g glass holds 0.6 of the heat capacity of 50 ml of water; a cold glass cools the water by several kelvin in the first minutes |
+| Liquid-water properties from a cubic or CPA flash | CPA heat capacity is 10 to 14 % low. Use `NeqSimWaterAir`, which uses IAPWS-IF97 |
+| The well-mixed estimate reported as the answer | It is a bound: the real surface is colder than the bulk, so real cooling is slower |
+| A peak liquid speed read from the pressure reference cell | A closed buoyant liquid needs a pressure reference; pinned in the wrong place it drives a spurious jet. Check where the peak is before quoting it |
+| The coded flux boundary run as root or without OpenFOAM development tools | The solver stops before the first step. Run as a normal user in a full image, or use `flux_boundary="linearised"` for screening |
 
 # Composition
 
@@ -209,11 +282,16 @@ installation is assumed; a FLACS-style input package can be handed over; PDRFoam
 has no gravity or buoyancy and its congested-module peaks are screening until
 validated). Lagrangian parcel clouds and Euler-Euler dispersed models are
 recommended with a reason but not built. Phase change, interfacial mass transfer
-and conjugate heat transfer are outside scope. Transient compressible
-aeroacoustics, duct-acoustic propagation, structural modal analysis, and two-way
-FSI are readiness-scoped but not generated. Therefore buoyancy-driven or stagnant
-regions and any temperature field must go to `fem-coupling-agent` or a
-hand-built buoyant case. A multiphase case fixes the phase properties at
+and conjugate heat transfer in flowing equipment are outside scope. Transient
+compressible aeroacoustics, duct-acoustic propagation, structural modal analysis,
+and two-way FSI are readiness-scoped but not generated. Therefore buoyancy-driven
+or stagnant regions and any temperature field in piping or equipment must go to
+`fem-coupling-agent` or a hand-built buoyant case. The one buoyant conjugate case
+generated is water in an open, upright, axisymmetric vessel: laminar, with a
+flat fixed free surface, the air represented by still-air correlations rather
+than meshed, ESI OpenFOAM only, and not validated against a measured cooling
+curve, so its cooling times are screening estimates whose uncertainty is
+dominated by the air side. A multiphase case fixes the phase properties at
 the inlet flash rather than re-flashing along the geometry. The quality gate is a
 screening filter, not a verification-and-validation review. A
 `usable_with_caution` verdict means any derived factor must carry an explicit
